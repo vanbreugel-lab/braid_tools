@@ -91,6 +91,24 @@ Notes:
 
 Converts the ROS 1 volume-trigger messages (relayed `std_msgs/Float64MultiArray` with `data = [flag, obj_id, framenumber, t_wall, stimulus...]`) into `braid_tools/BraidTrigger` on `braid_trigger` for the video saver, preserving the stimulus values in the trigger metadata. Part of the production pipeline (`ros2 launch braid_tools braid_triggered_video_pipeline.launch.py` starts listener + relay client + adapter + video saver together) — see [TRIGGERED_VIDEO_SYSTEM.md](TRIGGERED_VIDEO_SYSTEM.md).
 
+### braid_pose_tcp_server.py
+
+ROS node that follows one object in `flydra_mainbrain/super_packets` and serves its pose on a TCP server, for the fly CAVE Unity app (`LiveTrackingClient.cs` there is the client).
+* `ros2 run braid_tools braid_pose_tcp_server.py`
+* `nc 127.0.0.1 9870` shows the stream.
+
+It stays locked to one object while that object is updated. When the object is gone (no update for `object_timeout`, default 0.5 s) it locks to the oldest object alive (lowest `obj_id`), as soon as there is one. Braid does not track orientation: `yaw`, `pitch` and `roll` (degrees) are parameters, sent unchanged with every line, for experimental perturbations. Change them while running: `ros2 param set /braid_pose_tcp_server yaw 30`.
+
+One JSON object per line:
+
+```json
+{"t": 1766081234.123, "frame": 51234, "obj_id": 17, "valid": true, "x": 0.021, "y": 0.304, "z": -0.412, "yaw": 0.0, "pitch": 0.0, "roll": 0.0}
+```
+
+`x y z` are in the Unity tunnel frame in metres (origin at the centre of the floor, +x Right wall, +y up, +z Front wall). While no object is followed, a line with `"valid": false` and only the orientation is sent 5 times a second.
+
+Parameters: `host` (`127.0.0.1`), `port` (`9870`), `object_timeout`, `yaw`, `pitch`, `roll`, and the frame conversion `tunnel = scale * R @ braid + offset` with `tunnel_from_braid` (R, 9 numbers row by row), `scale`, `offset`. The default R is for a braid frame with x along the tunnel toward the Front wall, y across and z up: tunnel x = −braid y, y = braid z, z = braid x. If braid +x points to the Rear wall: `--ros-args -p tunnel_from_braid:="[0.0,1.0,0.0, 0.0,0.0,1.0, -1.0,0.0,0.0]"`.
+
 # Standalone strand-cam tools (`strand_scripts/`)
 
 ROS-free utilities that drive a local [strand-cam](https://github.com/strawlab/strand-braid) camera directly (require the strand-braid `.deb`). **Hands-on workflow: see [strand_scripts/README.md](strand_scripts/README.md)** (collect → check merge → calibrate).
